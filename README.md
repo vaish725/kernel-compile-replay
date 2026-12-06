@@ -46,7 +46,7 @@ Set `KERNEL_RECORD=1` to record each session as an MP4 replay; the link is print
 
 What this shows and doesn't: both modes succeeded every time on this task, so the win here is **~6x lower latency, zero model tokens, and identical steps every run** (the agent varied between 7 and 9 model calls). It doesn't show the replay is more reliable than the agent; a harder task would be needed for that. Times include creating and deleting the Kernel browser. Small sample.
 
-**Drift recovery** (`npm run run -- --drift="Done=>Completed"`): the replay stopped at step 5 in 6.2 s with `DRIFT missing: visible text "Completed"` and made no guess; the agent took over (8 model calls, 46.6 s), completed the task, and the script was recompiled (6 steps).
+**Drift recovery** (`npm run run -- --drift="Done=>Completed"`): the replay stops at the first drag in about 3 s with `DRIFT missing: visible text "Completed"` and makes no guess; the agent takes over, completes the task, and the script is recompiled (6 steps). In the recorded demo, that recovery run took 63.3 s with 8 model calls (a single run; the table above is the 5-run median).
 
 ## Tests (offline, no keys)
 
