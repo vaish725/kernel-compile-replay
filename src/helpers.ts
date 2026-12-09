@@ -57,11 +57,31 @@ async function __drag(page, source, target) {
   await page.mouse.move(tx, ty, { steps: 20 });
   await page.mouse.up();
   await page.waitForTimeout(400);
-  // Effect check: the card must now sit in the target's column
-  // (same left edge as the target heading, within tolerance).
-  const after = await (await __byText(page, source)).boundingBox();
-  const tb = await (await __byText(page, target)).boundingBox();
-  if (!after || !tb || Math.abs(after.x - tb.x) > 60) {
+  // Effect check: the card must now share a column container with the target
+  // heading. We find the nearest ancestor of the card that also holds the
+  // heading; if that ancestor also holds other column headings it is the whole
+  // board, not a single column. This is independent of class names, column
+  // widths, and heading alignment (centered, right-aligned, etc.).
+  const contained = await page.evaluate(
+    ({ sourceText, targetText }) => {
+      const visible = (el) => el.getClientRects().length > 0;
+      const card = [...document.querySelectorAll('[aria-roledescription="sortable"]')]
+        .find((c) => (c.textContent || "").includes(sourceText) && visible(c));
+      if (!card) return false;
+      const heading = [...document.querySelectorAll("h1,h2,h3,h4")]
+        .find((h) => h.textContent.trim() === targetText && visible(h) && !card.contains(h));
+      if (!heading) return false;
+      let column = card;
+      while (column.parentElement && !column.contains(heading)) column = column.parentElement;
+      if (!column.contains(heading)) return false;
+      const otherHeadings = [...document.querySelectorAll("h1,h2,h3,h4")]
+        .filter((h) => h !== heading && h.textContent.trim() !== "" && visible(h))
+        .filter((h) => !h.closest('[aria-roledescription="sortable"],[draggable="true"],[data-rbd-draggable-id]'));
+      return !otherHeadings.some((h) => column.contains(h));
+    },
+    { sourceText: source, targetText: target }
+  );
+  if (!contained) {
     throw new Error('EFFECT not applied: "' + source + '" did not land under "' + target + '"');
   }
 }

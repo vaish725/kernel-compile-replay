@@ -64,7 +64,7 @@ Writing these tests caught two real bugs: a leftover text selection made the sec
 ## Limits
 
 - Compiles only steps that succeeded, in order. If the agent took a detour that still succeeded, the detour is replayed too (consecutive duplicates are dropped).
-- The drag effect check assumes column-style layouts (card and column heading share a left edge).
+- The drag effect check confirms the card ends up inside the target column's container in the page, so it works for any column layout.
 - The drift demo renames a target in the compiled steps to stand in for a real UI change.
 
 ## Files

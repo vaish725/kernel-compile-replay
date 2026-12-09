@@ -31,7 +31,8 @@ async function agent(hint?: string) {
   return r;
 }
 
-async function replay(driftFlag?: string) {
+async function replay(driftFlag?: string, runs = 1) {
+  if (!Number.isInteger(runs) || runs < 1) throw new Error("--runs must be a positive integer");
   if (!existsSync(STEPS)) throw new Error(`No compiled steps. Run "npm run agent" first.`);
   let steps: Step[] = JSON.parse(readFileSync(STEPS, "utf8"));
   if (driftFlag) {
@@ -39,11 +40,23 @@ async function replay(driftFlag?: string) {
     steps = simulateDrift(steps, from, to);
     console.log(`(simulated UI change: "${from}" -> "${to}")`);
   }
-  const r = await runReplay(compile(steps));
-  save("replay", r);
-  console.log(`replay: ok=${r.ok} ${r.seconds.toFixed(1)}s llmCalls=0${r.drift ? ` DRIFT at step ${r.drift.at}: ${r.drift.reason}` : ""}${r.error ? ` error=${r.error}` : ""}`);
-  if (r.replayUrl) console.log("recording:", r.replayUrl);
-  return r;
+  const code = compile(steps);
+  const results = [];
+  for (let i = 0; i < runs; i++) {
+    const r = await runReplay(code);
+    results.push(r);
+    save("replay", r);
+    const prefix = runs > 1 ? `replay ${i + 1}/${runs}: ` : "replay: ";
+    console.log(`${prefix}ok=${r.ok} ${r.seconds.toFixed(1)}s llmCalls=0${r.drift ? ` DRIFT at step ${r.drift.at}: ${r.drift.reason}` : ""}${r.error ? ` error=${r.error}` : ""}`);
+    if (r.replayUrl) console.log("recording:", r.replayUrl);
+  }
+  if (runs > 1) {
+    const times = results.map((r) => r.seconds).sort((a, b) => a - b);
+    const middle = Math.floor(times.length / 2);
+    const median = times.length % 2 ? times[middle] : (times[middle - 1] + times[middle]) / 2;
+    console.log(`replay median: ${median.toFixed(1)}s over ${runs} runs`);
+  }
+  return results[0];
 }
 
 // Self-healing: replay first; on drift or failure, fall back to the agent
@@ -58,13 +71,19 @@ async function run(driftFlag?: string) {
 
 const [cmd, ...args] = process.argv.slice(2);
 const driftArg = args.find((a) => a.startsWith("--drift="))?.slice("--drift=".length);
+const runsArg = args.find((a) => a.startsWith("--runs="));
+const runs = runsArg ? Number(runsArg.slice("--runs=".length)) : 1;
+if (runsArg && (!Number.isInteger(runs) || runs < 1)) {
+  console.error("--runs must be a positive integer");
+  process.exit(1);
+}
 const main = { agent: () => agent(), compile: async () => {
   const last = args[0];
   if (!last) throw new Error("usage: npm run compile -- runs/agent-<stamp>.json");
   writeCompiled(JSON.parse(readFileSync(last, "utf8")).steps);
-}, replay: () => replay(driftArg), run: () => run(driftArg) }[cmd as "agent" | "compile" | "replay" | "run"];
+}, replay: () => replay(driftArg, runs), run: () => run(driftArg) }[cmd as "agent" | "compile" | "replay" | "run"];
 if (!main) {
-  console.log("usage: npm run agent | npm run replay [-- --drift=Done=>Completed] | npm run run | npm run compile -- <agent-run.json>");
+  console.log("usage: npm run agent | npm run replay [-- --drift=Done=>Completed] [-- --runs=N] | npm run run | npm run compile -- <agent-run.json>");
   process.exit(1);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

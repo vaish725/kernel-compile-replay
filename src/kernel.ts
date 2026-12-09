@@ -4,6 +4,11 @@ import Kernel from "@onkernel/sdk";
 let client: Kernel | undefined;
 export const kernel = (): Kernel => (client ??= new Kernel()); // reads KERNEL_API_KEY on first use
 
+// For recording demos: DEMO_PAUSE_SEC=15 waits after printing the live view link
+// (so you can open it) and again before closing the browser. Keep 0 for benchmarks.
+const PAUSE = Number(process.env.DEMO_PAUSE_SEC || 0) * 1000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export type Session = {
   id: string;
   cdpWsUrl: string;
@@ -18,10 +23,16 @@ export async function openSession(): Promise<Session> {
     const r = await kernel().browsers.replays.start(s.id);
     s.replayId = r.replay_id;
   }
+  if (PAUSE) {
+    console.log("live view:", s.liveViewUrl);
+    console.log(`(demo pause: open the live view now, starting in ${PAUSE / 1000}s)`);
+    await sleep(PAUSE);
+  }
   return s;
 }
 
 export async function closeSession(s: Session): Promise<string | undefined> {
+  if (PAUSE) await sleep(PAUSE);
   let replayUrl: string | undefined;
   if (s.replayId) {
     try {

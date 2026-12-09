@@ -59,6 +59,22 @@ try { await runStep(page, { op: "drag", source: "Fix login authentication bug", 
 expect("no-op drag -> EFFECT error", /EFFECT not applied/.test(effectErr), effectErr);
 await page.close();
 
+// 4b. A centered heading still identifies its containing column for effect checks.
+const centered = await browser.newPage();
+await runStep(centered, { op: "goto", url });
+await centered.addStyleTag({ content: ".col h2 { text-align: center; }" });
+let centeredErr = "";
+try {
+  await runStep(centered, { op: "drag", source: "Fix login authentication bug", target: "Done" });
+} catch (e) {
+  centeredErr = (e as Error).message;
+}
+const centeredCard = await centered.locator('[aria-roledescription="sortable"]', { hasText: "Fix login authentication bug" }).evaluate(
+  (card) => card.parentElement?.dataset.col === "Done"
+);
+expect("centered heading drag effect", centeredCard && !centeredErr, { centeredCard, centeredErr });
+await centered.close();
+
 // 5. Incomplete run fails the end-state check.
 const partial = await run(compile(steps.slice(0, 5)));
 expect("partial run -> check fails", partial.ok === false && partial.check?.notDone.length === 1, partial);
